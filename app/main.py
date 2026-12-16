@@ -21,7 +21,7 @@ from .config import settings
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("api")
-VERSION = "1.49.0"
+VERSION = "1.49.1"
 STATIC = Path(__file__).parent / "static"
 
 
@@ -80,6 +80,18 @@ def _warm_up() -> None:
 
 
 app = FastAPI(title="Oracle Minutes", version=VERSION, lifespan=lifespan)
+
+# Calls from web pages on other sites (e.g. a page that speaks with the ElevenLabs voice via /api/tts): the browser
+# asks first (OPTIONS) and needs these headers back. Still needs the API key - no cookies are sent cross-site.
+# CORS_ORIGINS: which sites may ("*" = any; or "https://a.com,https://b.com").
+from fastapi.middleware.cors import CORSMiddleware   # noqa: E402
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()] or ["*"],
+    allow_methods=["POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 
 # ---------------------------------------------------------------- auth

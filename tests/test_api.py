@@ -1991,10 +1991,14 @@ def test_who_is_written_from_documents(client, monkeypatch):
 
 def test_news_source_follows_a_topic(client, monkeypatch):
     from app import knowledge, sources
+    import email.utils as _eu, time as _tm
+    _now = _tm.time() - 86400                        # (a recent date: older news is dropped after 60 days)
+    pub = _eu.formatdate(_now, usegmt=True)
+    day = _tm.strftime("%Y-%m-%d", _tm.gmtime(_now))
     rss = """<rss><channel>
 <item><title>Aleta Planet launches card for travellers</title><link>http://www.bing.com/news/apiclick.aspx?ref=x&amp;url=https%3a%2f%2fnews.example%2faleta-card</link>
-<pubDate>Wed, 14 Oct 2026 08:00:00 GMT</pubDate><description>Aleta Planet unveiled a new travel card.</description><source>The Example Times</source></item>
-<item><title>Weather is nice</title><link>https://news.example/weather</link><pubDate>Wed, 14 Oct 2026 08:00:00 GMT</pubDate><description>Sunny.</description></item>
+<pubDate>""" + pub + """</pubDate><description>Aleta Planet unveiled a new travel card.</description><source>The Example Times</source></item>
+<item><title>Weather is nice</title><link>https://news.example/weather</link><pubDate>""" + pub + """</pubDate><description>Sunny.</description></item>
 </channel></rss>"""
     article = "<html><title>Card</title><p>" + "Aleta Planet, the Singapore payments company, launched a multi-currency travel card on 14 October. " * 5 + "</p></html>"
 
@@ -2014,7 +2018,7 @@ def test_news_source_follows_a_topic(client, monkeypatch):
     m = sources.get(sid)
     assert m["articles"] == 1 and m["state"] == "ok"        # the weather story isn't about it
     txt = (sources.sdir() / f"{sid}.txt").read_text()
-    assert "multi-currency travel card" in txt and "The Example Times, 2026-10-14" in txt and "https://news.example/aleta-card" in txt
+    assert "multi-currency travel card" in txt and f"The Example Times, {day}" in txt and "https://news.example/aleta-card" in txt
     assert all(f["kind"] == "news" for f in m["facts"])
     n = len(CALLS)
     sources.learn(sid)                                       # nothing new the next day: the AI isn't asked again
@@ -3242,3 +3246,9 @@ def test_transcribe_again(client):
     assert r.status_code == 200 and r.json()["status"] == "queued"
     j2 = wait(client, j["id"])
     assert j2["status"] == "done" and j2.get("language") == "en"
+
+
+def test_cors_for_other_sites(client):
+    r = client.options("/api/tts", headers={"Origin": "https://example.com", "Access-Control-Request-Method": "POST",
+                                            "Access-Control-Request-Headers": "Authorization, Content-Type"})
+    assert r.status_code == 200 and r.headers.get("access-control-allow-origin") in ("*", "https://example.com")
